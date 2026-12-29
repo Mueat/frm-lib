@@ -4,72 +4,75 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 )
 
-// 日期类型
+// DataTypeDateStamp 时间戳类型（DATETIME/TIMESTAMP），JSON 输出格式为 YYYY-MM-DD HH:MM:SS。
 type DataTypeDateStamp struct {
 	*time.Time
 }
 
-// IsNil 判断是否是空
+// IsNil 判断是否是空。
 func (j *DataTypeDateStamp) IsNil() bool {
-	return j.Time == nil
+	return j == nil || j.Time == nil
 }
 
 func (j DataTypeDateStamp) Value() (driver.Value, error) {
-	if j.IsNil() {
+	if j.Time == nil {
 		return nil, nil
 	}
 	return *j.Time, nil
 }
 
-// Scan scan value into Jsonb, implements sql.Scanner interface
+// Scan 实现 sql.Scanner。
 func (j *DataTypeDateStamp) Scan(v interface{}) error {
-	if v == nil {
-		*j = DataTypeDateStamp{nil}
-		return nil
+	if j == nil {
+		return fmt.Errorf("db: scan into nil *DataTypeDateStamp")
 	}
-	if vt, ok := v.(time.Time); ok {
-		*j = DataTypeDateStamp{&vt}
-		return nil
-	}
-	v1, ok := v.([]byte)
-	if ok {
-		var data time.Time
-		err := json.Unmarshal(v1, &data)
-		if err != nil {
-			return err
-		}
-		*j = DataTypeDateStamp{&data}
-		return nil
-	}
-	return fmt.Errorf("can not convert %v to Date", v)
-
-}
-
-// MarshalJSON 转换成json
-func (j DataTypeDateStamp) MarshalJSON() ([]byte, error) {
-	if !j.IsNil() {
-		const timeFormat = "2006-01-02 15:04:05"
-		if !j.Time.IsZero() {
-			b := fmt.Sprintf("\"%s\"", j.Time.Format(timeFormat))
-			return []byte(b), nil
-		}
-	}
-	return json.Marshal(nil)
-}
-
-// UnmarshalJSON JSON字串转为String
-func (j *DataTypeDateStamp) UnmarshalJSON(bytes []byte) error {
-	err := (*time.Time)(j.Time).UnmarshalJSON(bytes)
+	t, err := timeFromScanValue(v, "2006-01-02 15:04:05", time.RFC3339)
 	if err != nil {
 		return err
 	}
+	j.Time = t
 	return nil
 }
 
-// GormDataType gorm common data type
+// MarshalJSON 输出 YYYY-MM-DD HH:MM:SS；nil 或零值输出 null。
+func (j DataTypeDateStamp) MarshalJSON() ([]byte, error) {
+	if j.Time == nil || j.Time.IsZero() {
+		return []byte("null"), nil
+	}
+	return json.Marshal(j.Time.Format("2006-01-02 15:04:05"))
+}
+
+// UnmarshalJSON 支持日期时间、日期与 RFC3339，null/空串置空。
+func (j *DataTypeDateStamp) UnmarshalJSON(b []byte) error {
+	if j == nil {
+		return fmt.Errorf("db: unmarshal into nil *DataTypeDateStamp")
+	}
+	s := strings.TrimSpace(string(b))
+	if s == "null" || s == `""` {
+		j.Time = nil
+		return nil
+	}
+	var str string
+	if err := json.Unmarshal(b, &str); err != nil {
+		return fmt.Errorf("db: DataTypeDateStamp expects JSON string: %w", err)
+	}
+	if strings.TrimSpace(str) == "" {
+		j.Time = nil
+		return nil
+	}
+	t, err := parseFlexibleTime(str, "2006-01-02 15:04:05", time.RFC3339)
+	if err != nil {
+		return err
+	}
+	j.Time = &t
+	return nil
+}
+
+// GormDataType gorm common data type。
 func (j DataTypeDateStamp) GormDataType() string {
 	return "timestamp"
 }

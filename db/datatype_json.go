@@ -3,82 +3,105 @@ package db
 import (
 	"database/sql/driver"
 	"encoding/json"
-	"errors"
 	"fmt"
 )
 
-// json类型数据
+// DataTypeJson 以文本形式存储的 JSON 数据。
 type DataTypeJson struct {
 	json.RawMessage
 }
 
-// IsNil 判断是否是空
+// IsEmpty 判断是否是空。
 func (j *DataTypeJson) IsEmpty() bool {
-	return j.RawMessage == nil || len(j.RawMessage) == 0
+	return j == nil || len(j.RawMessage) == 0
 }
 
-// Value return json value, implement driver.Valuer interface
+// Value 返回 JSON 文本；空值返回 SQL NULL。
 func (j DataTypeJson) Value() (driver.Value, error) {
-	if !j.IsEmpty() {
+	if j.IsEmpty() {
 		return nil, nil
 	}
-	bytes, err := json.RawMessage(j.RawMessage).MarshalJSON()
-	return string(bytes), err
+	if !json.Valid(j.RawMessage) {
+		return nil, fmt.Errorf("db: invalid json value")
+	}
+	return string(j.RawMessage), nil
 }
 
-// Scan scan value into Jsonb, implements sql.Scanner interface
+// Scan 实现 sql.Scanner。
 func (j *DataTypeJson) Scan(value interface{}) error {
-	if value == nil {
-		*j = DataTypeJson{[]byte{}}
+	if j == nil {
+		return fmt.Errorf("db: scan into nil *DataTypeJson")
 	}
-	var bytes []byte
+	if value == nil {
+		j.RawMessage = nil
+		return nil
+	}
+	var data []byte
 	switch v := value.(type) {
 	case []byte:
-		bytes = v
+		data = v
 	case string:
-		bytes = []byte(v)
+		data = []byte(v)
 	default:
-		return errors.New(fmt.Sprint("Failed to unmarshal JSONB value:", value))
+		return fmt.Errorf("db: cannot convert %T to DataTypeJson", value)
 	}
-
-	result := json.RawMessage{}
-	var err error
-	if len(bytes) < 1 {
-		json.Unmarshal(nil, &result)
-	} else {
-		err = json.Unmarshal(bytes, &result)
+	if len(data) == 0 {
+		j.RawMessage = nil
+		return nil
 	}
-	*j = DataTypeJson{result}
-	return err
+	if !json.Valid(data) {
+		return fmt.Errorf("db: invalid json value")
+	}
+	cp := make([]byte, len(data))
+	copy(cp, data)
+	j.RawMessage = cp
+	return nil
 }
 
-// MarshalJSON to output non base64 encoded []byte
+// MarshalJSON 原样输出 JSON；空值输出 null。
 func (j DataTypeJson) MarshalJSON() ([]byte, error) {
-	if !j.IsEmpty() {
-		return json.RawMessage(j.RawMessage).MarshalJSON()
+	if j.IsEmpty() {
+		return []byte("null"), nil
 	}
-	return json.Marshal(nil)
+	if !json.Valid(j.RawMessage) {
+		return nil, fmt.Errorf("db: invalid json value")
+	}
+	cp := make([]byte, len(j.RawMessage))
+	copy(cp, j.RawMessage)
+	return cp, nil
 }
 
-// UnmarshalJSON to deserialize []byte
+// UnmarshalJSON 反序列化 JSON；null 置空。
 func (j *DataTypeJson) UnmarshalJSON(b []byte) error {
-	result := json.RawMessage{}
-	err := result.UnmarshalJSON(b)
-	*j = DataTypeJson{result}
-	return err
+	if j == nil {
+		return fmt.Errorf("db: unmarshal into nil *DataTypeJson")
+	}
+	if len(b) == 0 || string(b) == "null" {
+		j.RawMessage = nil
+		return nil
+	}
+	if !json.Valid(b) {
+		return fmt.Errorf("db: invalid json value")
+	}
+	cp := make([]byte, len(b))
+	copy(cp, b)
+	j.RawMessage = cp
+	return nil
 }
 
 func (j DataTypeJson) String() string {
 	return string(j.RawMessage)
 }
 
-// GormDataType gorm common data type
+// GormDataType gorm common data type。
 func (j DataTypeJson) GormDataType() string {
 	return "string"
 }
 
-// 将Json转换为其他struct
+// UnmarshalTo 将 JSON 转换为其他类型。
 func (j *DataTypeJson) UnmarshalTo(v interface{}) error {
-	msg := json.RawMessage(j.RawMessage)
-	return json.Unmarshal(msg, v)
+	if j.IsEmpty() {
+		return fmt.Errorf("db: empty json value")
+	}
+	return json.Unmarshal(j.RawMessage, v)
 }

@@ -23,7 +23,8 @@ func InitApp(c *gin.Context) App {
 		Ctx: c,
 	}
 	resp := Response{
-		Ctx: c,
+		Ctx:        c,
+		StatusCode: 200,
 	}
 	return App{Request: req, Response: resp}
 }
@@ -81,45 +82,45 @@ func (a *App) BodyBind(k string, v interface{}) error {
 	return a.Request.BodyBind(k, v)
 }
 
-//从url的query中获取指定key的内容，如果key不存在，则返回def内容
+// 从url的query中获取指定key的内容，如果key不存在，则返回def内容
 func (a *App) GetQuery(key string, def string) string {
 	return a.Request.GetQuery(key, def)
 }
 
-//从url的query中获取指定key的int64值，如果key不存在，则返回def内容
+// 从url的query中获取指定key的int64值，如果key不存在，则返回def内容
 func (a *App) GetQueryInt64(key string, def int64) int64 {
 	res := a.Request.GetQuery(key, "")
 	if res != "" {
-		ret, err := strconv.Atoi(res)
+		ret, err := strconv.ParseInt(res, 10, 64)
 		if err != nil {
 			return def
 		}
-		return int64(ret)
+		return ret
 	}
 	return def
 }
 
-//绑定查询参数
+// 绑定查询参数
 func (a *App) BindQuery(v interface{}) error {
 	return a.Request.BindQuery(v)
 }
 
-//从url的params中获取指定key内容
+// 从url的params中获取指定key内容
 func (a *App) GetParam(key string) string {
 	return a.Request.GetParam(key)
 }
 
-//从form中获取值
+// 从form中获取值
 func (a *App) GetForm(key, def string) string {
 	return a.Request.GetForm(key, def)
 }
 
-//获取上传文件
+// 获取上传文件
 func (a *App) GetFile(field string) (*multipart.FileHeader, error) {
 	return a.Request.GetFile(field)
 }
 
-//获取客户端IP
+// 获取客户端IP
 func (a *App) GetIP() string {
 	return a.Request.GetIP()
 }
@@ -129,17 +130,17 @@ func (a *App) GetHeader(key string) string {
 	return a.Request.GetHeader(key)
 }
 
-//获取user-agent
+// 获取user-agent
 func (a *App) GetUserAgent() string {
 	return a.Request.GetUserAgent()
 }
 
-//设置值
+// 设置值
 func (a *App) Set(key string, v interface{}) {
 	a.Request.Set(key, v)
 }
 
-//获取值
+// 获取值
 func (a *App) Get(key string) (value interface{}, exists bool) {
 	return a.Request.Get(key)
 }
@@ -223,11 +224,7 @@ func (a *App) Success(v interface{}) {
 }
 
 func (a *App) Error(code int) {
-	msg, ok := errors.Errors[code]
-	if !ok {
-		msg = "Unkonw Error"
-	}
-	a.Response.Error(code, msg)
+	a.Response.Error(code, errors.GetErrorMsg(code))
 }
 
 func (a *App) ErrorMsg(msg string) {

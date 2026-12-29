@@ -62,7 +62,7 @@ func Rawurlencode(str string) string {
 
 // Rawurldecode rawurldecode()
 func Rawurldecode(str string) (string, error) {
-	return url.QueryUnescape(strings.Replace(str, "%20", "+", -1))
+	return url.PathUnescape(str)
 }
 
 // HTTPBuildQuery http_build_query()

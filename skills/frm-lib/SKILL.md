@@ -7,8 +7,21 @@ description: 在编写、修改或审查使用 github.com/Mueat/frm-lib 的 Go �
 
 `github.com/Mueat/frm-lib` 是内部 Go 服务端基础库：Gin v1.13 + GORM v1.31 + go-redis v9 + zerolog，**仅支持 MySQL**。使用前先读仓库 `docs/` 对应章节；本 Skill 是必须遵守的速查与红线。
 
+## 0. Orbit 工作台 Git 工作流（必须遵守，最新规则）
+
+在 Orbit 工作台项目中处理任何会修改文件的任务时：
+
+1. 先创建/确认任务，取得任务 id（`task-YYMMXXXX`）。
+2. 每次修改（包括同一任务的后续轮次）先切到 `dev`：`git switch dev`；**若 `dev` 配置了上游，先 `git pull --ff-only` 拉取到最新**（当前 frm-lib 的 dev 未配置上游则直接使用本地最新 dev），然后直接修改与提交。
+3. **直接在最新 `dev` 上修改、提交，不再创建任务分支**：不要从 `dev` 拉出 `dev-YYMMXXXX`，也不要另建临时开发分支；**严禁直接修改 `main`/`master`/`uat`**。旧规则中“每次从 dev 拉 dev-YYMMXXXX 任务分支再合并回 dev”已废止。
+4. 提交标题必须为 `#YYMMXXXX <feat|fix|refactor|docs|test|chore> 具体描述`（中文用户/中文客户端用中文描述），并写详细提交说明 body（解决什么问题、改了哪些文件/模块、方案、影响、验证）；同一任务多次提交共用同一 `#YYMMXXXX` 前缀。
+5. 提交后读取真实 `git rev-parse HEAD` / 提交 message / 变更文件统计，用 `workbench_update_task` 的 `gitCommits` 写回关联；AI 完成实现验证后任务状态只能设「待验收」，只有用户本轮明确验收并传 `userConfirmedComplete:true` 才可设「已完成」。
+6. 未经用户明确要求或发布授权，不自动合并/推送到 `uat`/`main`/`master`，不强推、不重写历史；工作区有未提交的用户改动或冲突时先保留现场并说明，不覆盖用户改动。
+7. 缺少 `dev`/`uat` 分支时，按最新 `orbit-project-data` Skill 从最新主分支创建；一切以最新 `orbit-project-data` Skill 为准。
+
 ## 1. 红线（MUST / MUST NOT）
 
+- **MUST** 遵循第 0 节的 Orbit Git 工作流：在最新 `dev` 上直接修改并提交，不创建 `dev-YYMMXXXX` 或其他任务/临时分支。
 - **MUST NOT** 使用或建议已删除的模块：`db/sqlite.go`（`SqliteConfig`、`ConnectSqlite`、`GetSqlite`）、`util/ldap.go`（`LdapLogin`、`LdapConfig` 等）、整个 `weixin` 包。它们及其依赖（gorm sqlite 驱动、go-ldap、wechatpay-go）已被移除；需要这些能力时在业务项目用其他方式实现。
 - **MUST NOT** 把库内全局注册表改造成实例化对象/单例 struct。项目明确要求保留**包级变量 + `sync.RWMutex` + 明确的 `Init`/`Close`**：HTTP `config`、Redis `pools`、`loggers`/`configs`、`Errors`、验证码 `cap`、MySQL 连接表都通过包函数访问。
 - **MUST** 检查 `Init*`/`Connect*`/`Close*` 返回的 `error`；**MUST** 对 `GetMySql`/`GetRedis` 判空（显式名称不存在返回 `nil`，不静默回退 Default；只有名称 `""` 才取 `Default=true`）。

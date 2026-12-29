@@ -48,6 +48,9 @@ func IsNumeric(val interface{}) bool {
 		}
 		// Trim any whitespace
 		str = strings.TrimSpace(str)
+		if str == "" {
+			return false
+		}
 		if str[0] == '-' || str[0] == '+' {
 			if len(str) == 1 {
 				return false

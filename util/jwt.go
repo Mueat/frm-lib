@@ -1,6 +1,8 @@
 package util
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"time"
 )
@@ -45,7 +47,7 @@ func GetJWT(req JWTReq) string {
 		req.Nbf = &timeNow
 	}
 	now := time.Now().Unix()
-	jti := Uniqid("tk")
+	jti := newJTI()
 	token := JWT{
 		Aud:   req.Aud,
 		Exp:   now + req.Expire,
@@ -78,7 +80,7 @@ func VerifyJWT(encryptSecret string, token string, aud string, ip string) (*JWT,
 	if aud != "" && tk.Aud != aud {
 		return nil, errors.New("token aud error")
 	}
-	if tk.Exp < time.Now().Unix() {
+	if tk.Exp <= time.Now().Unix() {
 		return nil, errors.New("token expired")
 	}
 	if tk.Nbf > time.Now().Unix() {
@@ -92,4 +94,13 @@ func VerifyJWT(encryptSecret string, token string, aud string, ip string) (*JWT,
 	}
 
 	return &tk, nil
+}
+
+// newJTI 生成不可预测的 token 唯一标识。
+func newJTI() string {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return Uniqid("tk")
+	}
+	return "tk" + hex.EncodeToString(b)
 }

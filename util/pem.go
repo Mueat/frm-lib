@@ -34,18 +34,26 @@ func LoadPrivateKey(privateKeyStr string) (privateKey *rsa.PrivateKey, err error
 	if block == nil {
 		return nil, fmt.Errorf("decode private key err")
 	}
-	if block.Type != "PRIVATE KEY" {
-		return nil, fmt.Errorf("the kind of PEM should be PRVATE KEY")
+	switch block.Type {
+	case "PRIVATE KEY":
+		key, parseErr := x509.ParsePKCS8PrivateKey(block.Bytes)
+		if parseErr != nil {
+			return nil, fmt.Errorf("parse private key err:%s", parseErr.Error())
+		}
+		rsaKey, ok := key.(*rsa.PrivateKey)
+		if !ok {
+			return nil, fmt.Errorf("pem key is %T, not *rsa.PrivateKey", key)
+		}
+		return rsaKey, nil
+	case "RSA PRIVATE KEY":
+		rsaKey, parseErr := x509.ParsePKCS1PrivateKey(block.Bytes)
+		if parseErr != nil {
+			return nil, fmt.Errorf("parse rsa private key err:%s", parseErr.Error())
+		}
+		return rsaKey, nil
+	default:
+		return nil, fmt.Errorf("the kind of PEM should be PRIVATE KEY or RSA PRIVATE KEY")
 	}
-	key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
-	if err != nil {
-		return nil, fmt.Errorf("parse private key err:%s", err.Error())
-	}
-	privateKey, ok := key.(*rsa.PrivateKey)
-	if !ok {
-		return nil, fmt.Errorf("%s is not rsa private key", privateKeyStr)
-	}
-	return privateKey, nil
 }
 
 // LoadPublicKey 通过公钥的文本内容加载公钥
@@ -54,18 +62,26 @@ func LoadPublicKey(publicKeyStr string) (publicKey *rsa.PublicKey, err error) {
 	if block == nil {
 		return nil, errors.New("decode public key error")
 	}
-	if block.Type != "PUBLIC KEY" {
-		return nil, fmt.Errorf("the kind of PEM should be PUBLIC KEY")
+	switch block.Type {
+	case "PUBLIC KEY":
+		key, parseErr := x509.ParsePKIXPublicKey(block.Bytes)
+		if parseErr != nil {
+			return nil, fmt.Errorf("parse public key err:%s", parseErr.Error())
+		}
+		rsaKey, ok := key.(*rsa.PublicKey)
+		if !ok {
+			return nil, fmt.Errorf("pem key is %T, not *rsa.PublicKey", key)
+		}
+		return rsaKey, nil
+	case "RSA PUBLIC KEY":
+		rsaKey, parseErr := x509.ParsePKCS1PublicKey(block.Bytes)
+		if parseErr != nil {
+			return nil, fmt.Errorf("parse rsa public key err:%s", parseErr.Error())
+		}
+		return rsaKey, nil
+	default:
+		return nil, fmt.Errorf("the kind of PEM should be PUBLIC KEY or RSA PUBLIC KEY")
 	}
-	key, err := x509.ParsePKIXPublicKey(block.Bytes)
-	if err != nil {
-		return nil, fmt.Errorf("parse public key err:%s", err.Error())
-	}
-	publicKey, ok := key.(*rsa.PublicKey)
-	if !ok {
-		return nil, fmt.Errorf("%s is not rsa public key", publicKeyStr)
-	}
-	return publicKey, nil
 }
 
 // LoadCertificateWithPath  通过证书的文件路径加载证书
@@ -107,5 +123,5 @@ func IsCertExpired(certificate x509.Certificate, now time.Time) bool {
 
 // IsCertValid 判定证书在特定时间是否有效
 func IsCertValid(certificate x509.Certificate, now time.Time) bool {
-	return now.After(certificate.NotBefore) && now.Before(certificate.NotAfter)
+	return !now.Before(certificate.NotBefore) && !now.After(certificate.NotAfter)
 }

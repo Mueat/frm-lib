@@ -41,9 +41,9 @@ func Getenv(varname string) string {
 // Putenv putenv()
 // The setting, like "FOO=BAR"
 func Putenv(setting string) error {
-	s := strings.Split(setting, "=")
+	s := strings.SplitN(setting, "=", 2)
 	if len(s) != 2 {
-		panic("setting: invalid")
+		return fmt.Errorf("setting: invalid")
 	}
 	return os.Setenv(s[0], s[1])
 }
@@ -108,7 +108,15 @@ func VersionCompare(version1, version2, operator string) bool {
 				p2, ver2 = ver2[:n2], ver2[n2+1:]
 			}
 
-			if (p1[0] >= '0' && p1[0] <= '9') && (p2[0] >= '0' && p2[0] <= '9') { // all is digit
+			if p1 == "" || p2 == "" {
+				if p1 == "" && p2 == "" {
+					compare = 0
+				} else if p1 == "" {
+					compare = -1
+				} else {
+					compare = 1
+				}
+			} else if isDigit(p1[0]) && isDigit(p2[0]) { // all is digit
 				l1, _ := strconv.Atoi(p1)
 				l2, _ := strconv.Atoi(p2)
 				if l1 > l2 {
@@ -118,10 +126,10 @@ func VersionCompare(version1, version2, operator string) bool {
 				} else {
 					compare = -1
 				}
-			} else if !(p1[0] >= '0' && p1[0] <= '9') && !(p2[0] >= '0' && p2[0] <= '9') { // all digit
+			} else if !isDigit(p1[0]) && !isDigit(p2[0]) { // all not digit
 				compare = special(p1, p2)
 			} else { // part is digit
-				if p1[0] >= '0' && p1[0] <= '9' { // is digit
+				if isDigit(p1[0]) { // is digit
 					compare = special("#N#", p2)
 				} else {
 					compare = special(p1, "#N#")
@@ -279,7 +287,7 @@ func Pack(order binary.ByteOrder, data interface{}) (string, error) {
 
 // Unpack unpack()
 func Unpack(order binary.ByteOrder, data string) (interface{}, error) {
-	var result []byte
+	result := make([]byte, len(data))
 	r := bytes.NewReader([]byte(data))
 	err := binary.Read(r, order, &result)
 	if err != nil {
@@ -287,6 +295,10 @@ func Unpack(order binary.ByteOrder, data string) (interface{}, error) {
 	}
 
 	return result, nil
+}
+
+func isDigit(c byte) bool {
+	return c >= '0' && c <= '9'
 }
 
 // Ternary Ternary expression

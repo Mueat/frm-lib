@@ -4,7 +4,6 @@ import (
 	"math"
 	"math/rand"
 	"strconv"
-	"time"
 )
 
 // Abs abs()
@@ -25,13 +24,14 @@ func Rand(min, max int) int {
 	if min == max {
 		return min
 	}
-	r := rand.New(rand.NewSource(time.Now().UnixNano()))
-	return r.Intn(max+1-min) + min
+	// 全局 math/rand 在 Go 1.20+ 会自动随机播种且并发安全；仅用于非安全场景。
+	return rand.Intn(max+1-min) + min
 }
 
 // Round round()
 func Round(value float64) float64 {
-	return math.Floor(value + 0.5)
+	// Go 的 math.Round 对 .5 向远离零方向取整，与 PHP round 一致。
+	return math.Round(value)
 }
 
 // Floor floor()

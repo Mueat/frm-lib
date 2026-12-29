@@ -154,8 +154,16 @@ func DecryptJWT(encryptedString string, encryptKey string, v interface{}) error 
 	if err != nil {
 		return err
 	}
-	if header["alg"].(string) != "HS256" || header["typ"].(string) != "JWT" {
+	alg, _ := header["alg"].(string)
+	typ, _ := header["typ"].(string)
+	if alg != "HS256" || typ != "JWT" {
 		return errors.New("TokenHeaderAlgError")
+	}
+
+	// 先验签再解码 payload，并用恒定时间比较避免签名时序泄漏。
+	sign := HMAC(sha256.New, strs[0]+"."+strs[1], encryptKey)
+	if !hmac.Equal([]byte(sign), []byte(strs[2])) {
+		return errors.New("TokenSignError")
 	}
 
 	b, err := Base64URLDecode(strs[1])
@@ -169,15 +177,10 @@ func DecryptJWT(encryptedString string, encryptKey string, v interface{}) error 
 		return err
 	}
 
-	sign := HMAC(sha256.New, strs[0]+"."+strs[1], encryptKey)
-	if sign != strs[2] {
-		return errors.New("TokenSignError")
-	}
-
 	return nil
 }
 
-//pkcs7Padding 填充模式
+// pkcs7Padding 填充模式
 func pkcs7Padding(cipherText []byte, blockSize int) []byte {
 	//取余计算长度,判断加密的文本是不是blockSize的倍数,如果不是的话把多余的长度计算出来,用于补齐长度
 	padding := blockSize - len(cipherText)%blockSize
@@ -188,7 +191,7 @@ func pkcs7Padding(cipherText []byte, blockSize int) []byte {
 	return rt
 }
 
-//实现加密
+// 实现加密
 func AesEncrypt(originData []byte, key []byte, iv []byte) ([]byte, error) {
 	//创建加密算法的实例
 	block, err := aes.NewCipher(key)
@@ -198,9 +201,13 @@ func AesEncrypt(originData []byte, key []byte, iv []byte) ([]byte, error) {
 
 	//获取块的大小
 	blockSize := block.BlockSize()
+	if len(iv) != blockSize {
+		return nil, errors.New("aes: invalid iv length")
+	}
 
 	//对数据进行填充,让数据的长度满足加密需求
-	originData = pkcs7Padding(originData, blockSize)
+	// 复制一份再填充，避免覆盖调用方底层数组。
+	originData = pkcs7Padding(append([]byte(nil), originData...), blockSize)
 
 	//采用aes加密方式中的CBC加密模式
 	blockMode := cipher.NewCBCEncrypter(block, iv)
@@ -213,7 +220,7 @@ func AesEncrypt(originData []byte, key []byte, iv []byte) ([]byte, error) {
 	return crypted, nil
 }
 
-//将加密的结果进行base64编码
+// 将加密的结果进行base64编码
 func EnAesCode2Base64(pwd []byte, secret []byte, iv []byte) (string, error) {
 	//进行aes加密
 	result, err := AesEncrypt(pwd, secret, iv)
@@ -224,7 +231,7 @@ func EnAesCode2Base64(pwd []byte, secret []byte, iv []byte) (string, error) {
 	return base64.StdEncoding.EncodeToString(result), err
 }
 
-//填充的反向操作,删除填充的字符串
+// 填充的反向操作,删除填充的字符串
 func pkcs7UnPadding(originData []byte) ([]byte, error) {
 	//获取数据长度
 	length := len(originData)
@@ -233,16 +240,31 @@ func pkcs7UnPadding(originData []byte) ([]byte, error) {
 	}
 	//获取填充字符串的长度
 	unPadding := int(originData[length-1])
+	if unPadding == 0 || unPadding > aes.BlockSize || unPadding > length {
+		return nil, errors.New("aes: invalid padding")
+	}
+	for _, b := range originData[length-unPadding:] {
+		if int(b) != unPadding {
+			return nil, errors.New("aes: invalid padding")
+		}
+	}
 	//截取切片,删除填充的字节,并且返回明文
 	return originData[:(length - unPadding)], nil
 }
 
-//实现解密
+// 实现解密
 func AesDeCrypt(cypted []byte, key []byte, iv []byte) ([]byte, error) {
 	//创建加密算法的实例
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, err
+	}
+	blockSize := block.BlockSize()
+	if len(iv) != blockSize {
+		return nil, errors.New("aes: invalid iv length")
+	}
+	if len(cypted) == 0 || len(cypted)%blockSize != 0 {
+		return nil, errors.New("aes: encrypted data is not full blocks")
 	}
 
 	//创建加密实例
@@ -260,7 +282,7 @@ func AesDeCrypt(cypted []byte, key []byte, iv []byte) ([]byte, error) {
 	return originData, nil
 }
 
-//base64解码
+// base64解码
 func DeAesCode2Base64(cyptedStr string, key []byte, iv []byte) ([]byte, error) {
 	//解码base64字符串
 	cyptedByte, err := base64.StdEncoding.DecodeString(cyptedStr)
@@ -300,13 +322,8 @@ func SignSHA256WithRSA(source string, privateKey *rsa.PrivateKey) (signature str
 	if privateKey == nil {
 		return "", fmt.Errorf("private key should not be nil")
 	}
-	h := crypto.Hash.New(crypto.SHA256)
-	_, err = h.Write([]byte(source))
-	if err != nil {
-		return "", nil
-	}
-	hashed := h.Sum(nil)
-	signatureByte, err := rsa.SignPKCS1v15(rand.Reader, privateKey, crypto.SHA256, hashed)
+	sum := sha256.Sum256([]byte(source))
+	signatureByte, err := rsa.SignPKCS1v15(rand.Reader, privateKey, crypto.SHA256, sum[:])
 	if err != nil {
 		return "", err
 	}

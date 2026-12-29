@@ -3,12 +3,16 @@ package http
 import (
 	"encoding/json"
 	"errors"
+	"math"
 	"mime/multipart"
-	"strings"
+	"strconv"
 
 	"github.com/Mueat/frm-lib/log"
 	"github.com/gin-gonic/gin"
 )
+
+// ErrBodyKeyNotFound 请求体 JSON 中不存在指定 key 时返回。
+var ErrBodyKeyNotFound = errors.New("bodyKeyNotFound")
 
 type Request struct {
 	Ctx  *gin.Context
@@ -17,8 +21,14 @@ type Request struct {
 
 // 获取body数据
 func (r *Request) GetBody() []byte {
-	bodyInter, _ := r.Ctx.Get("body")
-	bodyBytes := bodyInter.([]byte)
+	if r == nil || r.Ctx == nil {
+		return nil
+	}
+	bodyInter, ok := r.Ctx.Get("body")
+	if !ok {
+		return nil
+	}
+	bodyBytes, _ := bodyInter.([]byte)
 	return bodyBytes
 }
 
@@ -26,7 +36,8 @@ func (r *Request) GetBody() []byte {
 func (r *Request) Bind(v interface{}) error {
 	err := json.Unmarshal(r.GetBody(), v)
 	if err != nil {
-		log.Error().Err(err).Str("type", ErrPack).Str("name", "request").Str("method", "Bind").Str("body", string(r.GetBody())).Send()
+		// 不记录原始请求体，避免密码、token 等敏感信息进入日志。
+		log.Error().Err(err).Str("type", ErrPack).Str("name", "request").Str("method", "Bind").Msg("bind request body failed")
 	}
 	return err
 }
@@ -60,8 +71,20 @@ func (r *Request) GetBodyInt64(k string) int64 {
 			return 0
 		}
 	}
-	if res, ok := r.Body[k].(float64); ok {
+	switch res := r.Body[k].(type) {
+	case float64:
+		if math.IsNaN(res) || res >= math.MaxInt64 || res < math.MinInt64 {
+			return 0
+		}
 		return int64(res)
+	case json.Number:
+		if i, err := res.Int64(); err == nil {
+			return i
+		}
+	case string:
+		if i, err := strconv.ParseInt(res, 10, 64); err == nil {
+			return i
+		}
 	}
 	return 0
 }
@@ -93,7 +116,7 @@ func (r *Request) BodyBind(k string, v interface{}) error {
 	}
 	res, ok := r.Body[k]
 	if !ok {
-		return errors.New("bodayKeyNotFound")
+		return ErrBodyKeyNotFound
 	}
 	bytes, err := json.Marshal(res)
 	if err != nil {
@@ -103,53 +126,51 @@ func (r *Request) BodyBind(k string, v interface{}) error {
 	return err
 }
 
-//从url的query中获取指定key的内容，如果key不存在，则返回def内容
+// 从url的query中获取指定key的内容，如果key不存在，则返回def内容
 func (r *Request) GetQuery(key string, def string) string {
 	return r.Ctx.DefaultQuery(key, def)
 }
 
-//绑定查询参数
+// 绑定查询参数
 func (r *Request) BindQuery(v interface{}) error {
 	return r.Ctx.BindQuery(v)
 }
 
-//从url的params中获取指定key内容
+// 从url的params中获取指定key内容
 func (r *Request) GetParam(key string) string {
 	return r.Ctx.Param(key)
 }
 
-//从form中获取值
+// 从form中获取值
 func (r *Request) GetForm(key, def string) string {
 	return r.Ctx.DefaultPostForm(key, def)
 }
 
-//获取请求头信息
+// 获取请求头信息
 func (r *Request) GetHeader(key string) string {
 	return r.Ctx.GetHeader(key)
 }
 
-//获取客户端IP
+// 获取客户端IP。是否解析 X-Forwarded-For/X-Real-IP 由 ServerConfig.TrustedProxies 控制，
+// 默认不信任任何代理头，避免客户端伪造 IP。
 func (r *Request) GetIP() string {
-	if r.Ctx.Request.Header.Get("X-Real-IP") != "" {
-		return strings.Split(r.Ctx.Request.Header.Get("X-Real-IP"), ",")[0]
+	if r == nil || r.Ctx == nil || r.Ctx.Request == nil {
+		return ""
 	}
-	if r.Ctx.Request.Header.Get("X-Forwarded-For") != "" {
-		return strings.Split(r.Ctx.Request.Header.Get("X-Forwarded-For"), ",")[0]
-	}
-	return r.Ctx.ClientIP()
+	return clientIP(r.Ctx.Request, trustedProxies())
 }
 
-//获取user-agent
+// 获取user-agent
 func (r *Request) GetUserAgent() string {
 	return r.Ctx.Request.UserAgent()
 }
 
-//设置值
+// 设置值
 func (r *Request) Set(key string, v interface{}) {
 	r.Ctx.Set(key, v)
 }
 
-//获取值
+// 获取值
 func (r *Request) Get(key string) (value interface{}, exists bool) {
 	return r.Ctx.Get(key)
 }

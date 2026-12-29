@@ -2,13 +2,14 @@ package util
 
 import (
 	"encoding/csv"
+	"fmt"
 	"io"
 	"io/ioutil"
 	"mime/multipart"
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
+	"time"
 )
 
 // Stat stat()
@@ -60,19 +61,13 @@ func Pathinfo(path string, options int) map[string]string {
 // FileExists file_exists()
 func FileExists(filename string) bool {
 	_, err := os.Stat(filename)
-	if err != nil && os.IsNotExist(err) {
-		return false
-	}
-	return true
+	return err == nil
 }
 
 // IsFile is_file()
 func IsFile(filename string) bool {
-	_, err := os.Stat(filename)
-	if err != nil && os.IsNotExist(err) {
-		return false
-	}
-	return true
+	info, err := os.Stat(filename)
+	return err == nil && !info.IsDir()
 }
 
 // IsDir is_dir()
@@ -88,7 +83,7 @@ func IsDir(filename string) (bool, error) {
 // FileSize filesize()
 func FileSize(filename string) (int64, error) {
 	info, err := os.Stat(filename)
-	if err != nil && os.IsNotExist(err) {
+	if err != nil {
 		return 0, err
 	}
 	return info.Size(), nil
@@ -122,7 +117,7 @@ func Copy(source, dest string) (bool, error) {
 		return false, err
 	}
 	defer fd1.Close()
-	fd2, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE, 0644)
+	fd2, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
 	if err != nil {
 		return false, err
 	}
@@ -136,14 +131,22 @@ func Copy(source, dest string) (bool, error) {
 
 // IsReadable is_readable()
 func IsReadable(filename string) bool {
-	_, err := syscall.Open(filename, syscall.O_RDONLY, 0)
-	return err == nil
+	f, err := os.Open(filename)
+	if err != nil {
+		return false
+	}
+	_ = f.Close()
+	return true
 }
 
 // IsWriteable is_writeable()
 func IsWriteable(filename string) bool {
-	_, err := syscall.Open(filename, syscall.O_WRONLY, 0)
-	return err == nil
+	f, err := os.OpenFile(filename, os.O_WRONLY, 0)
+	if err != nil {
+		return false
+	}
+	_ = f.Close()
+	return true
 }
 
 // Rename rename()
@@ -153,11 +156,18 @@ func Rename(oldname, newname string) error {
 
 // Touch touch()
 func Touch(filename string) (bool, error) {
+	if _, err := os.Stat(filename); err == nil {
+		now := time.Now()
+		if err := os.Chtimes(filename, now, now); err != nil {
+			return false, err
+		}
+		return true, nil
+	}
 	fd, err := os.OpenFile(filename, os.O_RDONLY|os.O_CREATE, 0666)
 	if err != nil {
 		return false, err
 	}
-	fd.Close()
+	_ = fd.Close()
 	return true, nil
 }
 
@@ -226,9 +236,15 @@ func Glob(pattern string) ([]string, error) {
 
 // SaveUploadedFile uploads the form file to specific dst.
 func SaveUploadedFile(file *multipart.FileHeader, dst string) error {
+	if file == nil {
+		return fmt.Errorf("upload file is nil")
+	}
+	if strings.TrimSpace(dst) == "" {
+		return fmt.Errorf("upload destination is empty")
+	}
 	dir := Pathinfo(dst, 1)
-	if !FileExists(dir["dirname"]) {
-		Mkdir(dir["dirname"], 0766)
+	if err := os.MkdirAll(dir["dirname"], 0755); err != nil {
+		return err
 	}
 	src, err := file.Open()
 	if err != nil {
@@ -236,7 +252,7 @@ func SaveUploadedFile(file *multipart.FileHeader, dst string) error {
 	}
 	defer src.Close()
 
-	out, err := os.Create(dst)
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
 	if err != nil {
 		return err
 	}

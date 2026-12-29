@@ -207,15 +207,21 @@ func ParseRouterFile(file string) (*AstFile, error) {
 			k, v := parseAstComment(comment.Text)
 			switch k {
 			case AST_API_NAME:
-				astFunc.ApiName = v[0]
+				if len(v) > 0 {
+					astFunc.ApiName = v[0]
+				}
 			case AST_API_MID:
 				astFunc.MiddleWares = v
 			case AST_API_GET:
-				astFunc.Method = "GET"
-				astFunc.URL = v[0]
+				if len(v) > 0 {
+					astFunc.Method = "GET"
+					astFunc.URL = v[0]
+				}
 			case AST_API_POST:
-				astFunc.Method = "POST"
-				astFunc.URL = v[0]
+				if len(v) > 0 {
+					astFunc.Method = "POST"
+					astFunc.URL = v[0]
+				}
 			case AST_API_REQ:
 				if len(v) == 2 {
 					requests[v[0]] = v[1]
@@ -340,7 +346,6 @@ func parseAstExprName(expr ast.Expr) string {
 	default:
 		return ""
 	}
-	return ""
 }
 
 // 解析注释

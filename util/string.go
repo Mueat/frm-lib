@@ -39,10 +39,10 @@ func Stripos(haystack, needle string, offset int) int {
 		return -1
 	}
 
-	haystack = haystack[offset:]
 	if offset < 0 {
 		offset += length
 	}
+	haystack = haystack[offset:]
 	pos := strings.Index(strings.ToLower(haystack), strings.ToLower(needle))
 	if pos == -1 {
 		return -1
@@ -128,18 +128,23 @@ func Ucwords(str string) string {
 
 // Substr substr()
 func Substr(str string, start uint, length int) string {
-	if length < -1 {
-		return str
+	if start >= uint(len(str)) {
+		return ""
 	}
-	switch {
-	case length == -1:
+	if length == -1 {
 		return str[start:]
-	case length == 0:
+	}
+	if length == 0 {
 		return ""
 	}
 	end := int(start) + length
-	if end > len(str) {
+	if length < -1 {
+		end = len(str) + length
+	} else if end > len(str) {
 		end = len(str)
+	}
+	if end <= int(start) {
+		return ""
 	}
 	return str[start:end]
 }
@@ -245,9 +250,7 @@ func ParseStr(encodedString string, result map[string]interface{}) error {
 		if err != nil {
 			return err
 		}
-		for key[0] == ' ' {
-			key = key[1:]
-		}
+		key = strings.TrimLeft(key, " ")
 		if key == "" || key[0] == '[' {
 			continue
 		}
@@ -450,7 +453,7 @@ func Strstr(haystack string, needle string) string {
 	if idx == -1 {
 		return ""
 	}
-	return haystack[idx+len([]byte(needle))-1:]
+	return haystack[idx:]
 }
 
 // Strtr strtr()
@@ -573,31 +576,23 @@ func Ord(char string) int {
 // Nl2br nl2br()
 // \n\r, \r\n, \r, \n
 func Nl2br(str string, isXhtml bool) string {
-	r, n, runes := '\r', '\n', []rune(str)
-	var br []byte
+	br := "<br>"
 	if isXhtml {
-		br = []byte("<br />")
-	} else {
-		br = []byte("<br>")
+		br = "<br />"
 	}
-	skip := false
-	length := len(runes)
-	var buf bytes.Buffer
-	for i, v := range runes {
-		if skip {
-			skip = false
-			continue
-		}
-		switch v {
-		case n, r:
-			if (i+1 < length) && (v == r && runes[i+1] == n) || (v == n && runes[i+1] == r) {
-				buf.Write(br)
-				skip = true
-				continue
+	runes := []rune(str)
+	var buf strings.Builder
+	for i := 0; i < len(runes); i++ {
+		switch runes[i] {
+		case '\r':
+			if i+1 < len(runes) && runes[i+1] == '\n' {
+				i++
 			}
-			buf.Write(br)
+			buf.WriteString(br)
+		case '\n':
+			buf.WriteString(br)
 		default:
-			buf.WriteRune(v)
+			buf.WriteRune(runes[i])
 		}
 	}
 	return buf.String()

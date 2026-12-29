@@ -190,10 +190,12 @@ func ArrayCombine(s1, s2 []interface{}) map[interface{}]interface{} {
 
 // ArrayReverse array_reverse()
 func ArrayReverse(s []interface{}) []interface{} {
-	for i, j := 0, len(s)-1; i < j; i, j = i+1, j-1 {
-		s[i], s[j] = s[j], s[i]
+	out := make([]interface{}, len(s))
+	copy(out, s)
+	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
+		out[i], out[j] = out[j], out[i]
 	}
-	return s
+	return out
 }
 
 // Implode implode()
@@ -227,7 +229,7 @@ func InArray(needle interface{}, haystack interface{}) bool {
 			}
 		}
 	default:
-		panic("haystack: haystack type muset be slice, array or map")
+		return false
 	}
 
 	return false

@@ -123,7 +123,8 @@ func TestPaginateNoArgs(t *testing.T) {
 	gdb, mock := newMockGorm(t)
 	mock.ExpectQuery("SELECT count\\(\\*\\) FROM `items`").
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(3))
-	mock.ExpectQuery("SELECT \\* FROM `items` LIMIT 20").
+	mock.ExpectQuery("SELECT \\* FROM `items` LIMIT \\?").
+		WithArgs(20).
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(1).AddRow(2).AddRow(3))
 	var items []modelTestItem
 	page, err := Paginate(gdb.Model(&modelTestItem{}), &items)
@@ -145,7 +146,8 @@ func TestPaginateSecondPage(t *testing.T) {
 	gdb, mock := newMockGorm(t)
 	mock.ExpectQuery("SELECT count\\(\\*\\) FROM `items`").
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(5))
-	mock.ExpectQuery("SELECT \\* FROM `items` LIMIT 2 OFFSET 2").
+	mock.ExpectQuery("SELECT \\* FROM `items` LIMIT \\? OFFSET \\?").
+		WithArgs(2, 2).
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(3).AddRow(4))
 	var items []modelTestItem
 	page, err := Paginate(gdb.Model(&modelTestItem{}), &items, 2, 2)

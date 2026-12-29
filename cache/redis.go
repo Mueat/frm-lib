@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/Mueat/frm-lib/log"
-	"github.com/go-redis/redis/v8"
+	"github.com/redis/go-redis/v9"
 )
 
 const defaultQueryCacheTTL = time.Hour
@@ -61,14 +61,14 @@ func InitRedis(configs map[string]RedisConfig) error {
 			return fmt.Errorf("cache: redis %q addr is empty", k)
 		}
 		opts := &redis.Options{
-			Network:      conf.Network,
-			Addr:         conf.Addr,
-			MinIdleConns: int(conf.MinIdleConns),
-			IdleTimeout:  time.Duration(conf.IdleTimeout) * time.Second,
-			PoolSize:     int(conf.PoolSize),
-			DB:           int(conf.DB),
-			Username:     conf.Username,
-			Password:     conf.Password,
+			Network:         conf.Network,
+			Addr:            conf.Addr,
+			MinIdleConns:    int(conf.MinIdleConns),
+			ConnMaxIdleTime: time.Duration(conf.IdleTimeout) * time.Second,
+			PoolSize:        int(conf.PoolSize),
+			DB:              int(conf.DB),
+			Username:        conf.Username,
+			Password:        conf.Password,
 		}
 		client := redis.NewClient(opts)
 		pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -326,7 +326,7 @@ func (r *Pools) HDel(key string, fields []string) error {
 // zdd command:
 func (r *Pools) ZAdd(key string, score int64, member interface{}) error {
 	key = r.GetKey(key)
-	err := r.client.ZAdd(ctx, key, &redis.Z{Score: float64(score), Member: member}).Err()
+	err := r.client.ZAdd(ctx, key, redis.Z{Score: float64(score), Member: member}).Err()
 	if err != nil {
 		log.Error().Err(err).Str("type", "Redis").Str("method", "ZAdd").Str("key", key).Msg("redis zadd error")
 		return err

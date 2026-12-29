@@ -31,6 +31,8 @@
   - `DataTypeDate` / `DataTypeDateStamp` 的 `UnmarshalJSON` 不再 panic；支持更多字符串格式。
 - `QueryDate` 修复了旧版本条件写反（合法日期不生效、非法日期生效）；现在参数非法会通过返回的 `*gorm.DB.Error` 报错，列名会校验并加反引号；日期按 `time.Local` 解析。
 - `Paginate` 支持不传参数（旧版本 `args[0]` 越界 panic）；单页上限 `MaxPaginatePerPage=1000`；页码越界不执行 Find；`db==nil` 返回 error。成功/失败语义其余保持一致；`PrePage`/`pre_page` 字段名保留。
+- **`Paginate` 总数统计修正**：查询带单个 `Select` 列时 GORM 原生 Count 会变成 `COUNT(column)` 并漏掉 NULL 行，现在统一按 `COUNT(*)` 统计（不影响 Find 仍只返回指定列）；带 `Distinct` / `Select("DISTINCT ...")` / `GROUP BY` 的查询改用子查询按去重/分组后的结果统计；调用方已有的 `Limit/Offset` 会被清除后重新应用分页参数。
+- **新增泛型分页 `PaginateG[T]` 与 `PageResult[T]`**：`Data []T` 强类型，推荐替代旧的 `Paginate`/`Pagination`（旧 API 仍保留并标记 Deprecated，可逐步迁移）。示例见 `docs/db.md`。
 
 ## 4. Redis（cache）
 

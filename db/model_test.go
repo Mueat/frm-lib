@@ -1,6 +1,9 @@
 package db
 
 import (
+	"encoding/json"
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
@@ -10,7 +13,8 @@ import (
 )
 
 type modelTestItem struct {
-	ID uint `gorm:"primarykey"`
+	ID   uint `gorm:"primarykey"`
+	Name string
 }
 
 func (modelTestItem) TableName() string { return "items" }
@@ -203,5 +207,211 @@ func TestPaginateNilDB(t *testing.T) {
 	var items []modelTestItem
 	if _, err := Paginate(nil, &items); err == nil {
 		t.Fatalf("nil db should return error")
+	}
+}
+
+func TestPaginateWithSingleColumnSelectCountsRows(t *testing.T) {
+	gdb, mock := newMockGorm(t)
+	// 旧实现会把 Select("name") 带进 Count，生成 COUNT(`name`)，name 为 NULL 的行会被漏计。
+	// 现在 Count 必须固定为 count(*)，而 Find 仍只查询 name 列。
+	mock.ExpectQuery("SELECT count\\(\\*\\) FROM `items`").
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(2))
+	mock.ExpectQuery("SELECT `name` FROM `items` LIMIT \\?").
+		WithArgs(20).
+		WillReturnRows(sqlmock.NewRows([]string{"name"}).AddRow("alice").AddRow("bob"))
+	var items []modelTestItem
+	page, err := Paginate(gdb.Model(&modelTestItem{}).Select("name"), &items)
+	if err != nil {
+		t.Fatalf("Paginate with Select error: %v", err)
+	}
+	if page.Total != 2 || page.PerPage != 20 || len(items) != 2 {
+		t.Fatalf("unexpected result: page=%+v items=%+v", page, items)
+	}
+	if items[0].Name != "alice" || items[1].Name != "bob" || items[0].ID != 0 {
+		t.Fatalf("selected columns not preserved: %+v", items)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatalf("expectations: %v", err)
+	}
+}
+
+func TestPaginateWithMultiColumnSelect(t *testing.T) {
+	gdb, mock := newMockGorm(t)
+	mock.ExpectQuery("SELECT count\\(\\*\\) FROM `items`").
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(3))
+	mock.ExpectQuery("SELECT `id`,`name` FROM `items` LIMIT \\? OFFSET \\?").
+		WithArgs(2, 2).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "name"}).AddRow(2, "alice").AddRow(3, "bob"))
+	var items []modelTestItem
+	page, err := Paginate(gdb.Model(&modelTestItem{}).Select("id", "name"), &items, 2, 2)
+	if err != nil {
+		t.Fatalf("Paginate error: %v", err)
+	}
+	if page.Total != 3 || page.CurrentPage != 2 || page.NextPage != 0 || page.PrePage != 1 || len(items) != 2 {
+		t.Fatalf("unexpected result: page=%+v items=%+v", page, items)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatalf("expectations: %v", err)
+	}
+}
+
+func TestPaginateDistinctCountsDistinctRows(t *testing.T) {
+	gdb, mock := newMockGorm(t)
+	mock.ExpectQuery("SELECT count\\(\\*\\) FROM \\(SELECT DISTINCT `name` FROM `items`\\s*\\) AS _frm_paginate_count").
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(2))
+	mock.ExpectQuery("SELECT DISTINCT `name` FROM `items` LIMIT \\?").
+		WithArgs(20).
+		WillReturnRows(sqlmock.NewRows([]string{"name"}).AddRow("alice").AddRow("bob"))
+	var items []modelTestItem
+	page, err := Paginate(gdb.Model(&modelTestItem{}).Distinct("name"), &items)
+	if err != nil {
+		t.Fatalf("Paginate distinct error: %v", err)
+	}
+	if page.Total != 2 || len(items) != 2 {
+		t.Fatalf("unexpected distinct result: page=%+v items=%+v", page, items)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatalf("expectations: %v", err)
+	}
+}
+
+func TestPaginateRawDistinctSelect(t *testing.T) {
+	gdb, mock := newMockGorm(t)
+	mock.ExpectQuery("SELECT count\\(\\*\\) FROM \\(SELECT DISTINCT name FROM `items`\\s*\\) AS _frm_paginate_count").
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
+	mock.ExpectQuery("SELECT DISTINCT name FROM `items` LIMIT \\?").
+		WithArgs(20).
+		WillReturnRows(sqlmock.NewRows([]string{"name"}).AddRow("alice"))
+	var items []modelTestItem
+	page, err := Paginate(gdb.Model(&modelTestItem{}).Select("DISTINCT name"), &items)
+	if err != nil {
+		t.Fatalf("Paginate raw distinct error: %v", err)
+	}
+	if page.Total != 1 || len(items) != 1 || items[0].Name != "alice" {
+		t.Fatalf("unexpected raw distinct result: page=%+v items=%+v", page, items)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatalf("expectations: %v", err)
+	}
+}
+
+func TestPaginateGroupByCountsGroups(t *testing.T) {
+	gdb, mock := newMockGorm(t)
+	mock.ExpectQuery("SELECT count\\(\\*\\) FROM \\(SELECT `name` FROM `items` GROUP BY `name`\\s*\\) AS _frm_paginate_count").
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(2))
+	mock.ExpectQuery("SELECT `name` FROM `items` GROUP BY `name` LIMIT \\?").
+		WithArgs(20).
+		WillReturnRows(sqlmock.NewRows([]string{"name"}).AddRow("alice").AddRow("bob"))
+	var items []modelTestItem
+	page, err := Paginate(gdb.Model(&modelTestItem{}).Select("name").Group("name"), &items)
+	if err != nil {
+		t.Fatalf("Paginate group error: %v", err)
+	}
+	if page.Total != 2 || len(items) != 2 {
+		t.Fatalf("unexpected group result: page=%+v items=%+v", page, items)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatalf("expectations: %v", err)
+	}
+}
+
+func TestPaginateG(t *testing.T) {
+	gdb, mock := newMockGorm(t)
+	mock.ExpectQuery("SELECT count\\(\\*\\) FROM `items`").
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(5))
+	mock.ExpectQuery("SELECT \\* FROM `items` LIMIT \\? OFFSET \\?").
+		WithArgs(2, 2).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "name"}).AddRow(3, "carol").AddRow(4, "dave"))
+	page, err := PaginateG[modelTestItem](gdb.Model(&modelTestItem{}), 2, 2)
+	if err != nil {
+		t.Fatalf("PaginateG error: %v", err)
+	}
+	if page.Total != 5 || page.CurrentPage != 2 || page.PerPage != 2 || page.NextPage != 3 || page.PrePage != 1 {
+		t.Fatalf("unexpected page: %+v", page)
+	}
+	if len(page.Data) != 2 || page.Data[0].Name != "carol" || page.Data[1].ID != 4 {
+		t.Fatalf("unexpected typed data: %+v", page.Data)
+	}
+	b, err := json.Marshal(page)
+	if err != nil {
+		t.Fatalf("marshal PageResult: %v", err)
+	}
+	if !strings.Contains(string(b), `"data":[`) || !strings.Contains(string(b), `"pre_page":1`) {
+		t.Fatalf("unexpected JSON: %s", b)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatalf("expectations: %v", err)
+	}
+}
+
+func TestPaginateGWithSelectAndEmptyResult(t *testing.T) {
+	gdb, mock := newMockGorm(t)
+	mock.ExpectQuery("SELECT count\\(\\*\\) FROM `items`").
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
+	page, err := PaginateG[modelTestItem](gdb.Model(&modelTestItem{}).Select("name"), 1, 20)
+	if err != nil {
+		t.Fatalf("PaginateG error: %v", err)
+	}
+	if page.Total != 0 || page.Data == nil || len(page.Data) != 0 {
+		t.Fatalf("unexpected empty page: %+v", page)
+	}
+	b, _ := json.Marshal(page)
+	if !strings.Contains(string(b), `"data":[]`) {
+		t.Fatalf("empty data should marshal as []: %s", b)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatalf("expectations: %v", err)
+	}
+}
+
+func TestPaginateGWithSelectSingleColumn(t *testing.T) {
+	gdb, mock := newMockGorm(t)
+	mock.ExpectQuery("SELECT count\\(\\*\\) FROM `items`").
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
+	mock.ExpectQuery("SELECT `name` FROM `items` LIMIT \\?").
+		WithArgs(20).
+		WillReturnRows(sqlmock.NewRows([]string{"name"}).AddRow("alice"))
+	page, err := PaginateG[modelTestItem](gdb.Model(&modelTestItem{}).Select("name"), 1, 20)
+	if err != nil {
+		t.Fatalf("PaginateG error: %v", err)
+	}
+	if page.Total != 1 || len(page.Data) != 1 || page.Data[0].Name != "alice" {
+		t.Fatalf("unexpected page: %+v", page)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatalf("expectations: %v", err)
+	}
+}
+
+func TestPaginateGPropagatesCountError(t *testing.T) {
+	gdb, mock := newMockGorm(t)
+	mock.ExpectQuery("SELECT count\\(\\*\\) FROM `items`").WillReturnError(errors.New("count boom"))
+	if page, err := PaginateG[modelTestItem](gdb.Model(&modelTestItem{})); err == nil || page != nil {
+		t.Fatalf("expected error and nil page, got page=%+v err=%v", page, err)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatalf("expectations: %v", err)
+	}
+}
+
+func TestPaginateClearsCallerLimitAndOffset(t *testing.T) {
+	gdb, mock := newMockGorm(t)
+	mock.ExpectQuery("SELECT count\\(\\*\\) FROM `items`").
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(5))
+	mock.ExpectQuery("SELECT `name` FROM `items` LIMIT \\? OFFSET \\?").
+		WithArgs(2, 2).
+		WillReturnRows(sqlmock.NewRows([]string{"name"}).AddRow("carol").AddRow("dave"))
+	var items []modelTestItem
+	// 调用方误带的是 Limit(1)/Offset(5)（例如复用了其他查询），Paginate 应自行控制分页。
+	query := gdb.Model(&modelTestItem{}).Select("name").Limit(1).Offset(5)
+	page, err := Paginate(query, &items, 2, 2)
+	if err != nil {
+		t.Fatalf("Paginate error: %v", err)
+	}
+	if page.Total != 5 || page.CurrentPage != 2 || len(items) != 2 {
+		t.Fatalf("unexpected page: %+v items=%+v", page, items)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatalf("expectations: %v", err)
 	}
 }

@@ -46,7 +46,9 @@ if err := server.Start(); err != nil { log.Error().Err(err).Msg("server exit") }
 - `db.ConnectMysql(map[string]db.MysqlConfig)` → `error`；失败保留旧连接。默认值：`Charset=utf8mb4`、`Location=Local`、`MaxOpen=100`、`MaxIdle=10`、`ConnMaxLifetime=3600s`、`SlowThreshold=200ms`、`LogLevel=Warn(3)`、连接/读/写超时 `5s/30s/30s`。`Password` 可含特殊字符（内部用驱动 Config/Connector）。
 - `db.GetMySql(name)`：`name==""` 取默认；显式不存在返回 `nil`。`db.GetMysqlConfigs()` 返回副本。新增 `db.IsMysqlConnected`、`db.CloseMysql`。
 - `db.QueryDate(tx, "created_at", "date,2026-12-01,2026-12-31")`：闭区间，也可 `quarter,1,4`（仅 MySQL）；`fieldName` 只能是 `column` 或 `table.column` 合法标识符（自动反引号）；空 query 原样返回；**解析失败/非法列名/未知类型会写入返回 `*gorm.DB.Error`，使用前必须检查 `tx.Error`**。
-- `db.Paginate(tx, &list, page, perPage)`：`args` 可省略（默认 1/20）；`perPage` 上限 `db.MaxPaginatePerPage=1000`；越界页不执行 Find；`db==nil` 返回 error；不自动 Order，调用方自己 `Order`；传入未附加 Offset/Limit 的查询；`Pagination.PrePage` / JSON `pre_page` 为兼容保留，不要擅自改名。
+- **分页优先使用泛型 `db.PaginateG[User](tx, page, perPage)`**：返回 `*db.PageResult[User]`，`Data` 为 `[]User` 强类型（空结果/越界为 `[]` 而不是 `null`）。旧 `db.Paginate(tx, &list, page, perPage)` 仍保留但已标记 Deprecated，`Pagination.Data` 仍是 `interface{}`；`Pagination.PrePage` / JSON `pre_page` 为兼容保留，不要擅自改名。
+- 分页细节：`args` 可省略（默认 1/20）；`perPage` 上限 `db.MaxPaginatePerPage=1000`；`db==nil` 返回 error；不自动 Order，调用方自己 `Order`。**总数统一按 `COUNT(*)` 统计，忽略调用方 `Select` 的查询列**（GORM 原生 Count 对单列 Select 会 `COUNT(col)` 漏掉 NULL 行），而 Find 仍只返回 `Select` 指定的列；`Distinct` / `Select("DISTINCT ...")` / `GROUP BY` 查询用子查询按去重/分组后的结果集统计；调用方已有的 `Limit/Offset` 会先清除再由分页参数覆盖（仍建议传干净查询）。
+- 泛型审查结论：只有分页这类“返回集合固定”的 API 真正需要泛型；HTTP `Success/Resp`、`Bind*`、`App.Set/Get`、`cache.Query`、`util.Array*`/`Ternary`/`InArray`、`config.ParseConfig`、`curl.BindResponse` 等因动态 JSON、目标指针、异质值或兼容性原因**不要擅自改成泛型**（完整结论见 `docs/development.md`）。
 - 自定义类型（全部实现了 SQL/JSON 编解码）：
   - `DataTypeJson{RawMessage}`：空值→SQL NULL/JSON `null`；非空必须是合法 JSON，否则 `Value`/`Scan`/`Unmarshal` 返回 error；`UnmarshalTo(v)`；`GormDataType()=="string"`（MySQL 文本列）。
   - `DataTypeNumbers{V []int64}`：空切片→NULL/null；`Value` 写 `1,2,3`；`Scan` 兼容逗号串与 JSON 数组 `[1,2,3]`，非法元素返回 error；JSON 输出数组。
@@ -106,6 +108,7 @@ if err := server.Start(); err != nil { log.Error().Err(err).Msg("server exit") }
 | `Paginate` 后忘记 `Order` | 自己加 `Order`，并传未带 Limit/Offset 的查询 |
 | 把旧版 Redis 缓存键/DataTypeJson 存成 NULL 的历史数据当正常 | 新行为与旧缓存/旧数据不兼容，清缓存并修复历史数据 |
 | 直接把 `Captcha` JSON 化期待包含答案 | `Code` tag 为 `-`；用服务端存储校验 |
+| 分页仍用 `Paginate(..., data interface{})` 或担心 `Select("name")` 让 Count 漏算 NULL | 改用 `PaginateG[T]`；Count 已固定 `COUNT(*)`，Distinct/GROUP BY 用子查询统计，Select 只影响返回列 |
 | 又把 `log.Fatal`/`panic` 加回库函数 | 统一返回 error，由调用方处理 |
 | 新增库级全局状态不加锁 | 包级变量必须 `sync.RWMutex` + `Init/Close`；不要改成实例化对象 |
 

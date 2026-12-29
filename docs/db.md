@@ -56,9 +56,18 @@ type Pagination struct {
 	PrePage     int         `json:"pre_page"` // 兼容旧字段名
 	Data        interface{} `json:"data"`
 }
+
+type PageResult[T any] struct {
+	Total       int64 `json:"total"`
+	CurrentPage int   `json:"current_page"`
+	PerPage     int   `json:"per_page"`
+	NextPage    int   `json:"next_page"`
+	PrePage     int   `json:"pre_page"` // 兼容旧字段名
+	Data        []T   `json:"data"`
+}
 ```
 
-### Paginate
+### Paginate（旧版，Deprecated）
 
 ```go
 func Paginate(db *gorm.DB, data interface{}, args ...int) (*Pagination, error)
@@ -67,13 +76,47 @@ func Paginate(db *gorm.DB, data interface{}, args ...int) (*Pagination, error)
 - 第 1 个可选参数为页码（默认 1，<=0 按 1）；第 2 个为每页条数（默认 20，<=0 按 20），最大 `MaxPaginatePerPage = 1000`，超出会截断为 1000。
 - 先执行 `Count`；当 `offset < total` 时才执行 `Offset().Limit().Find(data)`。页码超出范围时不执行 Find，`data` 保持调用方传入的原值（建议传空切片）。
 - `args` 可为空，不再出现旧版本 `args[0]` 越界 panic；`db == nil` 返回 error。
-- 调用方应传入**未附加 Offset/Limit** 的查询；带 JOIN/GROUP 的 Count 语义与 GORM 一致，必要时自行 count。
+- **`Select` 与总数统计已修复**：GORM 原生 `Count` 在查询带单个 `Select` 列时会生成 `COUNT(column)`（忽略该列为 NULL 的行），导致总数偏小；`Paginate` 现在统计时固定使用 `COUNT(*)`，不受 `Select("xxx")` 影响，同时 Find 仍保留调用方的 `Select` 列。
+- **Distinct / GROUP BY**：查询带 `Distinct`、`Select("DISTINCT ...")` 或 `GROUP BY` 时，总数通过子查询 `SELECT count(*) FROM (原查询去掉 ORDER BY/LIMIT/OFFSET) AS _frm_paginate_count` 统计，即按去重/分组后的结果集计数。
+- 调用方已附加的 `Limit/Offset` 会在统计与取数前被清除，由分页参数统一控制；仍建议传入干净的查询，不要依赖该行为。
 - 不会自动排序，请自行 `Order`。
+- 该结构体 `Data` 为 `interface{}`，仅为兼容保留并已标记 Deprecated，新代码请使用泛型版本。
 
 ```go
 var users []User
 page, err := db.Paginate(db.GetMySql("").Model(&User{}).Where("status = ?", 1), &users, 1, 20)
 ```
+
+### PaginateG（泛型，推荐）
+
+```go
+func PaginateG[T any](db *gorm.DB, args ...int) (*PageResult[T], error)
+```
+
+- 用法与 `Paginate` 相同，但**不需要传结果指针**，返回 `*PageResult[T]`，`Data` 为强类型 `[]T`：
+
+```go
+type User struct {
+	ID   uint   `json:"id"`
+	Name string `json:"name"`
+}
+
+page, err := db.PaginateG[User](
+	db.GetMySql("").Model(&User{}).Select("id, name").Where("status = ?", 1).Order("id DESC"),
+	1, 20,
+)
+if err != nil {
+	return err
+}
+for _, u := range page.Data { // u 的类型是 User，无需类型断言
+	_ = u.Name
+}
+```
+
+- 分页参数、`MaxPaginatePerPage`、Select/COUNT、Distinct/GROUP BY 子查询统计、越界不执行 Find 的语义均与 `Paginate` 相同。
+- 空结果或页码越界时 `Data` 为**非 nil 空切片**，JSON 输出 `"data":[]` 而不是 `null`。
+- 使用泛型时必须显式指定类型参数（如 `PaginateG[User]`）；`T` 可以是值类型或指针类型（如 `*User`）。
+- 示例中只选 `id, name` 时，`User` 的其他字段保持零值。
 
 ### QueryDate
 

@@ -17,7 +17,7 @@
 | `config` | 解析 TOML 配置 | `ParseConfig` | [config.md](config.md) |
 | `errors` | 业务错误码与 `*Err` | `New`、`Code`、`Msg`、`AddErrors`、`ParseErrorsE` | [errors.md](errors.md) |
 | `log` | zerolog + 日志轮转 | `Init`、`Close`、`Get`、`Hook` | [log.md](log.md) |
-| `db` | MySQL（GORM）、自定义数据类型、分页/日期查询 | `ConnectMysql`、`CloseMysql`、`GetMySql`、`QueryDate`、`Paginate` | [db.md](db.md) |
+| `db` | MySQL（GORM）、自定义数据类型、分页/日期查询 | `ConnectMysql`、`CloseMysql`、`GetMySql`、`QueryDate`、`PaginateG[T]` | [db.md](db.md) |
 | `cache` | Redis（go-redis v9） | `InitRedis`、`CloseRedis`、`GetRedis` | [cache.md](cache.md) |
 | `http` | Gin 服务端封装 | `Init`、`ServerConfig`、`GinServer.Start`、`App` | [http.md](http.md) |
 | `util` | 加密/JWT/PEM/文件/字符串/校验等工具 | 见文档 | [util-curl-captcha.md](util-curl-captcha.md) |

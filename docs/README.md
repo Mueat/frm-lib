@@ -54,6 +54,7 @@
 - [util-curl-captcha.md](util-curl-captcha.md) — 工具函数、curl、验证码
 - [migration-guide.md](migration-guide.md) — 从旧版本升级的破坏性变更与迁移步骤
 - [development.md](development.md) — 测试、目录结构与开发约定
+- [../skills/frm-lib/SKILL.md](../skills/frm-lib/SKILL.md) — 给 AI 的使用指南 Skill（红线、初始化模板、各包正确用法、常见陷阱）
 
 ## 测试与校验
 

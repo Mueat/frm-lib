@@ -53,6 +53,10 @@ if err := server.Start(); err != nil { log.Error().Err(err).Msg("server exit") }
 - [docs/migration-guide.md](docs/migration-guide.md) — 旧版本升级与破坏性变更
 - [docs/development.md](docs/development.md) — 测试与开发约定
 
+## AI 使用 Skill
+
+仓库内置给 AI 的使用指南：[skills/frm-lib/SKILL.md](skills/frm-lib/SKILL.md)。在让 AI 编写/修改使用本库的代码前加载它，可避免使用已删除模块、错误初始化顺序和常见陷阱。
+
 ## 测试
 
 ```bash

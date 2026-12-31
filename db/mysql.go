@@ -100,12 +100,16 @@ func buildMysqlConfig(conf MysqlConfig) (*gomysql.Config, error) {
 	mc.DBName = conf.DBName
 	mc.ParseTime = true
 	mc.Loc = loc
-	mc.Params = map[string]string{"charset": charset}
 	mc.Timeout = time.Duration(connectTimeout) * time.Second
 	mc.ReadTimeout = time.Duration(readTimeout) * time.Second
 	mc.WriteTimeout = time.Duration(writeTimeout) * time.Second
 	mc.AllowNativePasswords = true
 	mc.InterpolateParams = conf.InterpolateParams
+	// go-sql-driver v1.9+ 将连接字符集放在 Config.charsets（由 Charset Option 设置），
+	// 不能再写入 Params["charset"]，否则会被拼成 "SET charset = ..." 而不是 "SET NAMES ..."。
+	if err := mc.Apply(gomysql.Charset(charset, "")); err != nil {
+		return nil, fmt.Errorf("db: invalid mysql charset %q: %w", charset, err)
+	}
 	return mc, nil
 }
 

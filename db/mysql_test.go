@@ -3,10 +3,12 @@ package db
 import (
 	"database/sql"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	gomysql "github.com/go-sql-driver/mysql"
 	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -30,8 +32,8 @@ func TestBuildMysqlConfig(t *testing.T) {
 	if !mc.ParseTime || mc.Loc == nil || mc.Loc.String() != "Asia/Shanghai" {
 		t.Fatalf("parseTime/location not set: %+v", mc)
 	}
-	if mc.Params["charset"] != "utf8mb4" {
-		t.Fatalf("default charset = %q", mc.Params["charset"])
+	if dsn := mc.FormatDSN(); !strings.Contains(dsn, "charset=utf8mb4") {
+		t.Fatalf("default charset not applied: %s", dsn)
 	}
 	if mc.Timeout != 5*time.Second || mc.ReadTimeout != 30*time.Second || mc.WriteTimeout != 30*time.Second {
 		t.Fatalf("unexpected timeouts: %v %v %v", mc.Timeout, mc.ReadTimeout, mc.WriteTimeout)
@@ -75,6 +77,31 @@ func TestBuildMysqlConfigInterpolateParams(t *testing.T) {
 	}
 	if mc.InterpolateParams {
 		t.Fatalf("InterpolateParams=false was not passed to mysql driver config")
+	}
+}
+
+func TestBuildMysqlConfigCharsetUsesDriverOption(t *testing.T) {
+	conf := MysqlConfig{Host: "127.0.0.1:3306", Username: "u", DBName: "d", InterpolateParams: true}
+	mc, err := buildMysqlConfig(conf)
+	if err != nil {
+		t.Fatalf("buildMysqlConfig error: %v", err)
+	}
+	if _, ok := mc.Params["charset"]; ok {
+		t.Fatalf("charset must be set through mysql.Charset option, not Params: %+v", mc.Params)
+	}
+	if _, err := gomysql.NewConnector(mc); err != nil {
+		t.Fatalf("NewConnector with default utf8mb4 should succeed: %v", err)
+	}
+
+	// gbk 是 go-sql-driver 标记的不安全字符集：只有真正通过 Config.charsets 设置时，
+	// InterpolateParams=true 才会在 NewConnector 阶段被驱动拒绝。
+	conf.Charset = "gbk"
+	mc, err = buildMysqlConfig(conf)
+	if err != nil {
+		t.Fatalf("buildMysqlConfig gbk error: %v", err)
+	}
+	if _, err := gomysql.NewConnector(mc); err == nil {
+		t.Fatalf("NewConnector should reject unsafe charset gbk when InterpolateParams=true")
 	}
 }
 

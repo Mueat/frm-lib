@@ -42,6 +42,7 @@ Default = true
 ConnectTimeout = 5           # 秒，默认 5
 ReadTimeout = 30             # 秒，默认 30
 WriteTimeout = 30            # 秒，默认 30
+InterpolateParams = false    # 默认 false；设为 true 由驱动在客户端插值占位符（TOML 写 interpolateParams 亦可）
 
 [redis.main]
 Network = "tcp"

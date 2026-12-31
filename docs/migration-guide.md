@@ -25,6 +25,7 @@
 - 新增 `CloseMysql() error`、`IsMysqlConnected(name)`；`GetMysqlConfigs()` 返回副本。
 - `GetMySql("不存在的名字")` 返回 `nil`（旧版本静默回退到默认连接）。请判空或修正名称；只有 `""` 才返回 Default 连接。
 - 连接池默认值：`MaxOpen=100`、`MaxIdle=10`（且不超过 MaxOpen）、`ConnMaxLifetime=3600s`、`SlowThreshold=200ms`、`LogLevel=Warn(3)`、`Charset=utf8mb4`、`Location=Local`、连接/读/写超时 `5s/30s/30s`。新增可选配置 `ConnectTimeout/ReadTimeout/WriteTimeout`。
+- 新增可选配置 `MysqlConfig.InterpolateParams`（TOML 可写 `interpolateParams = true/false`，默认 false），连接时透传到 go-sql-driver 的 `mysql.Config.InterpolateParams`。
 - 数据类型的**存储语义发生变化**（旧版本有 bug）：
   - `DataTypeJson.Value()` 旧版本非空值存成 NULL、空值存 `"null"`；现在非空合法 JSON 存 JSON 文本，空值存 SQL NULL，非法 JSON 返回 error。历史数据若已被写入 NULL/`"null"` 需自行修复。
   - `DataTypeNumbers.Scan` 现在会校验非法元素并返回 error，同时支持 JSON 数组 `[1,2,3]` 与逗号分隔；旧版本静默丢非法值。

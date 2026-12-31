@@ -51,6 +51,9 @@ type MysqlConfig struct {
 	ConnectTimeout int64
 	ReadTimeout    int64
 	WriteTimeout   int64
+	// InterpolateParams 是否由驱动在客户端插值 SQL 占位符；默认 false。
+	// 开启后可减少预编译往返，但不兼容 multiStatements 及部分不安全 collation。
+	InterpolateParams bool
 }
 
 // buildMysqlConfig 校验配置并生成 go-sql-driver 配置。
@@ -102,6 +105,7 @@ func buildMysqlConfig(conf MysqlConfig) (*gomysql.Config, error) {
 	mc.ReadTimeout = time.Duration(readTimeout) * time.Second
 	mc.WriteTimeout = time.Duration(writeTimeout) * time.Second
 	mc.AllowNativePasswords = true
+	mc.InterpolateParams = conf.InterpolateParams
 	return mc, nil
 }
 

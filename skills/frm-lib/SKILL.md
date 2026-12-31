@@ -56,7 +56,8 @@ if err := server.Start(); err != nil { log.Error().Err(err).Msg("server exit") }
 
 ### db（MySQL / GORM）
 
-- `db.ConnectMysql(map[string]db.MysqlConfig)` → `error`；失败保留旧连接。默认值：`Charset=utf8mb4`、`Location=Local`、`MaxOpen=100`、`MaxIdle=10`、`ConnMaxLifetime=3600s`、`SlowThreshold=200ms`、`LogLevel=Warn(3)`、连接/读/写超时 `5s/30s/30s`。`Password` 可含特殊字符（内部用驱动 Config/Connector）。
+- `db.ConnectMysql(map[string]db.MysqlConfig)` → `error`；失败保留旧连接。默认值：`Charset=utf8mb4`、`Location=Local`、`MaxOpen=100`、`MaxIdle=10`、`ConnMaxLifetime=3600s`、`SlowThreshold=200ms`、`LogLevel=Warn(3)`、连接/读/写超时 `5s/30s/30s`、`InterpolateParams=false`。`Password` 可含特殊字符（内部用驱动 Config/Connector）。
+- `MysqlConfig.InterpolateParams`（TOML 可写 `interpolateParams = true/false`，key 大小写不敏感）会透传到 go-sql-driver 的 `mysql.Config.InterpolateParams`；设为 true 由驱动在客户端插值 SQL 占位符（减少预编译往返），但不兼容 `multiStatements` 及部分不安全 collation，默认 false。
 - `db.GetMySql(name)`：`name==""` 取默认；显式不存在返回 `nil`。`db.GetMysqlConfigs()` 返回副本。新增 `db.IsMysqlConnected`、`db.CloseMysql`。
 - `db.QueryDate(tx, "created_at", "date,2026-12-01,2026-12-31")`：闭区间，也可 `quarter,1,4`（仅 MySQL）；`fieldName` 只能是 `column` 或 `table.column` 合法标识符（自动反引号）；空 query 原样返回；**解析失败/非法列名/未知类型会写入返回 `*gorm.DB.Error`，使用前必须检查 `tx.Error`**。
 - **分页优先使用泛型 `db.PaginateG[User](tx, page, perPage)`**：返回 `*db.PageResult[User]`，`Data` 为 `[]User` 强类型（空结果/越界为 `[]` 而不是 `null`）。旧 `db.Paginate(tx, &list, page, perPage)` 仍保留但已标记 Deprecated，`Pagination.Data` 仍是 `interface{}`；`Pagination.PrePage` / JSON `pre_page` 为兼容保留，不要擅自改名。

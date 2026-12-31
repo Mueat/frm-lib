@@ -26,6 +26,8 @@
 | `InterpolateParams` | 是否由驱动在客户端插值 SQL 占位符（透传 go-sql-driver `mysql.Config.InterpolateParams`）；TOML 可写 `interpolateParams = true`（key 大小写不敏感） | false |
 
 > `InterpolateParams=true` 可减少预编译语句的往返开销，但不兼容 `multiStatements` 及部分不安全 collation；请按 go-sql-driver 的要求和业务场景选择，默认保持 `false`。
+>
+> `Charset` 通过 go-sql-driver v1.11 的 `mysql.Charset(charset, "")` 选项设置（连接时执行 `SET NAMES <charset>`），不要写入 `Config.Params["charset"]`（会被驱动拼成 `SET charset = ...`）。
 
 ## 连接生命周期
 

@@ -48,6 +48,36 @@ func TestBuildMysqlConfig(t *testing.T) {
 	}
 }
 
+func TestBuildMysqlConfigInterpolateParams(t *testing.T) {
+	base := MysqlConfig{Host: "h", Username: "u", DBName: "d"}
+
+	mc, err := buildMysqlConfig(base)
+	if err != nil {
+		t.Fatalf("buildMysqlConfig default error: %v", err)
+	}
+	if mc.InterpolateParams {
+		t.Fatalf("InterpolateParams should default to false")
+	}
+
+	base.InterpolateParams = true
+	mc, err = buildMysqlConfig(base)
+	if err != nil {
+		t.Fatalf("buildMysqlConfig true error: %v", err)
+	}
+	if !mc.InterpolateParams {
+		t.Fatalf("InterpolateParams=true was not passed to mysql driver config")
+	}
+
+	base.InterpolateParams = false
+	mc, err = buildMysqlConfig(base)
+	if err != nil {
+		t.Fatalf("buildMysqlConfig false error: %v", err)
+	}
+	if mc.InterpolateParams {
+		t.Fatalf("InterpolateParams=false was not passed to mysql driver config")
+	}
+}
+
 func TestConnectMysqlLifecycle(t *testing.T) {
 	orig := openMysql
 	defer func() { openMysql = orig }()

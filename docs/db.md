@@ -23,6 +23,9 @@
 | `ConnectTimeout` | 连接超时（秒） | 5 |
 | `ReadTimeout` | 读超时（秒） | 30 |
 | `WriteTimeout` | 写超时（秒） | 30 |
+| `InterpolateParams` | 是否由驱动在客户端插值 SQL 占位符（透传 go-sql-driver `mysql.Config.InterpolateParams`）；TOML 可写 `interpolateParams = true`（key 大小写不敏感） | false |
+
+> `InterpolateParams=true` 可减少预编译语句的往返开销，但不兼容 `multiStatements` 及部分不安全 collation；请按 go-sql-driver 的要求和业务场景选择，默认保持 `false`。
 
 ## 连接生命周期
 
